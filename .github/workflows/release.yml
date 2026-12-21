@@ -1,0 +1,70 @@
+name: Build macOS Loader
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  build-macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build arm64 dylib
+        run: |
+          mkdir -p dist
+          clang++ -std=c++20 -O2 -shared -fPIC \
+            -arch arm64 \
+            -Isrc \
+            -install_name @rpath/libdirt_town_loader.dylib \
+            src/loader.cpp -o dist/libdirt_town_loader.dylib
+          cp scripts/Install.command scripts/Uninstall.command dist/
+          chmod +x dist/Install.command dist/Uninstall.command
+          codesign --force --sign - dist/libdirt_town_loader.dylib
+
+      - name: Build SwiftUI GUI app
+        run: |
+          APP_DIR="dist/DirtTownLoaderGUI.app/Contents"
+          mkdir -p "$APP_DIR/MacOS" "$APP_DIR/Resources"
+          swiftc -O -parse-as-library \
+            -target arm64-apple-macos14.0 \
+            gui/DirtTownLoaderGUI.swift \
+            -o "$APP_DIR/MacOS/DirtTownLoaderGUI"
+          cat > "$APP_DIR/Info.plist" <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleExecutable</key>
+            <string>DirtTownLoaderGUI</string>
+            <key>CFBundleIdentifier</key>
+            <string>com.github.dirttown.macosloader.gui</string>
+            <key>CFBundleName</key>
+            <string>DirtTownLoaderGUI</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>CFBundleShortVersionString</key>
+            <string>0.1.0</string>
+            <key>LSMinimumSystemVersion</key>
+            <string>14.0</string>
+          </dict>
+          </plist>
+          EOF
+          codesign --force --deep --sign - dist/DirtTownLoaderGUI.app
+
+      - name: Package and checksum
+        run: |
+          cd dist
+          zip -r ../dirt-town-macos-loader.zip .
+          cd ..
+          shasum -a 256 dirt-town-macos-loader.zip > dirt-town-macos-loader.zip.sha256
+
+      - name: Upload Release Assets
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dirt-town-macos-loader.zip
+            dirt-town-macos-loader.zip.sha256
