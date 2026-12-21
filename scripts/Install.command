@@ -68,7 +68,7 @@ GAME_DIR="$(resolve_game_dir "${1:-}")" || {
 if [[ ! -d "$GAME_DIR" ]]; then
   echo "Error: Game folder does not exist: $GAME_DIR" >&2
   exit 1
-}
+fi
 
 BIN_PATH="$(find_binary "$GAME_DIR")" || {
   echo "Error: Could not find a Dirt Town executable inside: $GAME_DIR" >&2
